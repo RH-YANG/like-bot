@@ -175,3 +175,48 @@ def finish_stale(cur, status_list, stale_second, end_reason):
     finished_run_id_list = [row['id'] for row in cur.fetchall()]
 
     return finished_run_id_list
+
+
+
+def select_last_finished_at(cur, platform, end_reason_list):
+    # 해당 종료 이유로 끝난 가장 최근 실행의 종료 시각. 없으면 None
+    query = '''
+        SELECT MAX(finished_at) AS finished_at
+          FROM run
+         WHERE platform = %s
+           AND end_reason = ANY(%s)
+    '''
+    cur.execute(query, (platform, list(end_reason_list)))
+    finished_at = cur.fetchone()['finished_at']
+
+    return finished_at
+
+
+
+def select_first_started_since(cur, platform, since_second):
+    # 최근 since_second 안에 시작한 실행 중 가장 이른 시작 시각. 없으면 None
+    query = '''
+        SELECT MIN(started_at) AS started_at
+          FROM run
+         WHERE platform = %s
+           AND started_at > CURRENT_TIMESTAMP - make_interval(secs => %s)
+    '''
+    cur.execute(query, (platform, since_second))
+    started_at = cur.fetchone()['started_at']
+
+    return started_at
+
+
+
+def sum_scanned_since(cur, platform, since_second):
+    # 최근 since_second 안에 시작한 실행의 검토 수 합계(instagram은 방문한 프로필 수)
+    query = '''
+        SELECT COALESCE(SUM(scanned_count), 0) AS scanned_count
+          FROM run
+         WHERE platform = %s
+           AND started_at > CURRENT_TIMESTAMP - make_interval(secs => %s)
+    '''
+    cur.execute(query, (platform, since_second))
+    scanned_count = cur.fetchone()['scanned_count']
+
+    return scanned_count

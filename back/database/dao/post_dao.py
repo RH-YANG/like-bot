@@ -113,18 +113,42 @@ def count_by_run_status(cur, run_id, status):
 
 
 
-def count_liked_since(cur, platform, since_second):
+def count_like_attempt_since(cur, platform, since_second):
+    # 좋아요 시도 수. 반영이 확인되지 않은 클릭(failed)도 플랫폼에는 활동이므로 함께 센다
     query = '''
-        SELECT COUNT(*) AS liked_count
+        SELECT COUNT(*) AS like_attempt_count
           FROM post
          WHERE platform = %s
-           AND status = 'liked'
-           AND liked_at > CURRENT_TIMESTAMP - make_interval(secs => %s)
+           AND status IN ('liked', 'failed')
+           AND COALESCE(liked_at, updated_at) > CURRENT_TIMESTAMP - make_interval(secs => %s)
     '''
     cur.execute(query, (platform, since_second))
-    liked_count = cur.fetchone()['liked_count']
+    like_attempt_count = cur.fetchone()['like_attempt_count']
 
-    return liked_count
+    return like_attempt_count
+
+
+
+def select_like_attempt_at(cur, platform, since_second, offset):
+    # 최근 since_second 안의 좋아요 시도를 최신순으로 놓았을 때 offset번째(0부터) 시도 시각. 없으면 None
+    query = '''
+        SELECT COALESCE(liked_at, updated_at) AS like_attempt_at
+          FROM post
+         WHERE platform = %s
+           AND status IN ('liked', 'failed')
+           AND COALESCE(liked_at, updated_at) > CURRENT_TIMESTAMP - make_interval(secs => %s)
+         ORDER BY like_attempt_at DESC
+         LIMIT 1
+        OFFSET %s
+    '''
+    cur.execute(query, (platform, since_second, offset))
+    row = cur.fetchone()
+
+    like_attempt_at = None
+    if row is not None:
+        like_attempt_at = row['like_attempt_at']
+
+    return like_attempt_at
 
 
 

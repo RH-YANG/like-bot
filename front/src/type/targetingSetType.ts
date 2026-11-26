@@ -13,7 +13,8 @@ export interface SaveTargetingSetRequest {
   language: Language
   isVerifiedExcluded: boolean
   authorCooldownDay: number
-  searchKeywordList: string[]
+  sourcePostUrl: string | null      // instagram: 좋아요 누른 사람을 대상으로 삼을 원본 게시글
+  searchKeywordList: string[]        // threads 전용
   excludeKeywordList: string[]
 }
 

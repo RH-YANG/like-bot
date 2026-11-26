@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import service.post_service as post_service
+import util.browser as browser
 import util.client.threads as threads
 from database.schema_enum import SkipReason
 from util.client.threads import ThreadsPost
@@ -80,7 +81,7 @@ def test_language():
 def test_parse_count():
     case_list = [('', 0), ('7', 7), ('1,234', 1234), ('1.2천', 1200), ('3만', 30000), ('2.5K', 2500), ('1M', 1000000), ('??', None)]
     for count_text, count in case_list:
-        assert threads.parse_count(count_text) == count, count_text
+        assert browser.parse_count(count_text) == count, count_text
 
 
 

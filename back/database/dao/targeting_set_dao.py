@@ -19,6 +19,7 @@ def insert(cur, targeting_set):
              , language
              , is_verified_excluded
              , author_cooldown_day
+             , source_post_url
         ) VALUES (
                %(name)s
              , %(platform)s
@@ -30,6 +31,7 @@ def insert(cur, targeting_set):
              , %(language)s
              , %(is_verified_excluded)s
              , %(author_cooldown_day)s
+             , %(source_post_url)s
         )
         RETURNING id
     '''
@@ -83,6 +85,7 @@ def update(cur, targeting_set):
              , language = %(language)s
              , is_verified_excluded = %(is_verified_excluded)s
              , author_cooldown_day = %(author_cooldown_day)s
+             , source_post_url = %(source_post_url)s
              , updated_at = CURRENT_TIMESTAMP
          WHERE id = %(id)s
     '''

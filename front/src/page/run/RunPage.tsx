@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { createRun, getRunList } from '../../api/runApi'
 import { getTargetingSetList } from '../../api/targetingApi'
 import { POLLING_INTERVAL_MS, RUN_END_REASON_LABEL, RUN_MODE_LABEL, RUN_STATUS_LABEL } from '../../config/label'
 import { useApiData } from '../../hook/useApiData'
 import { useSubmit } from '../../hook/useSubmit'
+import type { LikeUsage } from '../../type/postType'
 import type { RunMode } from '../../type/runType'
 import { formatDateTime } from '../../util/format'
 import { formatRunProgress } from '../../util/runProgress'
+import SafetyPanel from './SafetyPanel'
 import s from './RunPage.module.css'
 
 
@@ -24,6 +26,13 @@ async function fetchTargetingSetList() {
 }
 
 
+const RUN_MODE_HINT: Record<RunMode, string> = {
+  auto: '조건에 맞는 글을 찾는 즉시 좋아요를 눌러요. 결과가 검증된 세트에 써요.',
+  approval:
+    '조건에 맞는 글을 목표 개수만큼 후보로만 모아요. 실행 상세 화면에서 고른 글에만 좋아요를 눌러요. 아무것도 승인하지 않으면 미리보기로 끝나요(프로필 방문은 상한에 포함돼요).',
+}
+
+
 function RunPage() {
   // --- state
   const [targetingSetId, setTargetingSetId] = useState<number | ''>('')
@@ -33,6 +42,8 @@ function RunPage() {
   const navigate = useNavigate()
   const { data: runList, error: listError } = useApiData(fetchRunList, { pollingMs: POLLING_INTERVAL_MS })
   const { data: targetingSetList } = useApiData(fetchTargetingSetList)
+  // 상단 표시줄과 같은 데이터(Layout이 주기적으로 조회해 내려준다)
+  const likeUsageList = useOutletContext<LikeUsage[] | null>()
   const { isSubmitting, error: submitError, submit } = useSubmit()
 
   // --- handler
@@ -73,10 +84,14 @@ function RunPage() {
           </span>
         )}
       </section>
-      <p className="muted">
-        승인 후 좋아요: 조건에 맞는 글을 목표 개수만큼 모은 뒤, 상세 화면에서 고른 글에만 좋아요를 누릅니다. 아무것도 승인하지 않고
-        중지하면 미리보기로 쓸 수 있어요.
-      </p>
+      <dl className={s.modeHint}>
+        {(['auto', 'approval'] as RunMode[]).map((runMode) => (
+          <div key={runMode} className={mode === runMode ? s.selected : ''}>
+            <dt>{RUN_MODE_LABEL[runMode]}</dt>
+            <dd>{RUN_MODE_HINT[runMode]}</dd>
+          </div>
+        ))}
+      </dl>
       {submitError && <div className="error">{submitError.message}</div>}
 
       <h2>최근 실행</h2>
@@ -118,6 +133,8 @@ function RunPage() {
         </tbody>
       </table>
       {runList?.length === 0 && <p className="muted">아직 실행 기록이 없어요.</p>}
+
+      <SafetyPanel likeUsageList={likeUsageList} />
     </>
   )
 }

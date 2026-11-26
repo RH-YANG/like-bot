@@ -1,0 +1,38 @@
+.panel {
+  margin-top: 2.4rem;
+  padding: 1.2rem 1.6rem;
+  border: 1px solid #ddd;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+.panel h2 {
+  margin-top: 0;
+}
+
+.locked {
+  color: #c62828;
+}
+
+.cautionList {
+  margin: 1.2rem 0;
+  padding-left: 2rem;
+  line-height: 1.7;
+}
+
+.glossary {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1.6rem;
+  margin: 0;
+  color: #666;
+  font-size: 1.3rem;
+}
+
+.glossary dt {
+  font-weight: 600;
+}
+
+.glossary dd {
+  margin: 0;
+}

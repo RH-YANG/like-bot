@@ -33,7 +33,8 @@ class SaveTargetingSetRequest(ApiModel):
     language: Literal['ko', 'ja', 'en'] = 'ko'
     is_verified_excluded: bool = True
     author_cooldown_day: int = 14
-    search_keyword_list: list[str]
+    source_post_url: Optional[str] = None           # instagram 전용
+    search_keyword_list: list[str] = []             # threads 전용
     exclude_keyword_list: list[str] = []
 
 
@@ -50,6 +51,7 @@ class TargetingSetResponse(ApiModel):
     language: str
     is_verified_excluded: bool
     author_cooldown_day: int
+    source_post_url: Optional[str] = None
     search_keyword_list: list[str]
     exclude_keyword_list: list[str]
     created_at: datetime
@@ -176,10 +178,18 @@ class LikeUsageResponse(ApiModel):
     platform: Platform
     daily_like_limit: int
     hourly_like_limit: int
-    daily_liked_count: int                           # 최근 24시간 좋아요 수
-    hourly_liked_count: int                          # 최근 1시간 좋아요 수
+    daily_liked_count: int                           # 최근 24시간 좋아요 시도 수(실패한 클릭 포함)
+    hourly_liked_count: int                          # 최근 1시간 좋아요 시도 수
     min_interval_sec: int
     max_interval_sec: int
+    daily_visit_limit: Optional[int] = None          # 최근 24시간 프로필 방문 상한, None이면 제한 없음
+    daily_visited_count: int                         # 최근 24시간에 시작한 실행의 방문(검토) 수
+    min_visit_interval_sec: int
+    max_visit_interval_sec: int
+    active_start_hour: Optional[int] = None          # 활동 시간대(KST), None이면 제한 없음
+    active_end_hour: Optional[int] = None
+    risk_lock_hour: int                              # 활동 제한·본인 인증 감지 후 잠금 시간
+    risk_unlock_at: Optional[datetime] = None        # 잠금 중이면 풀리는 시각
 
 
 

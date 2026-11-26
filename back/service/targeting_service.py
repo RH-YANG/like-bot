@@ -2,9 +2,11 @@ from fastapi import HTTPException, status
 
 import database.dao.targeting_set_dao as targeting_set_dao
 import database.dao.target_keyword_dao as target_keyword_dao
+import util.client.instagram as instagram
 from config.platform import PLATFORM_CONFIG
 from database.dbms_control import connect_db
 from database.schema import TargetingSet, TargetKeyword
+from database.schema_enum import Platform
 from database.dto import TargetingSetResponse
 
 
@@ -25,15 +27,34 @@ def clean_keyword_list(keyword_list):
 
 
 
+def normalize_source_post_url(request):
+    # → instagram 원본 게시글 링크를 표준 주소로 바꾼다. 다른 플랫폼이거나 해석할 수 없으면 None
+    source_post_code = None
+    if request.platform == Platform.INSTAGRAM:
+        source_post_code = instagram.parse_post_code(request.source_post_url)
+
+    source_post_url = None
+    if source_post_code is not None:
+        source_post_url = instagram.build_post_url(None, source_post_code)
+
+    return source_post_url
+
+
+
 def validate_request(request):
     # → 저장 요청 값을 검증한다. 실패하면 400
+    is_threads = request.platform == Platform.THREADS
+    is_instagram = request.platform == Platform.INSTAGRAM
+
     message = None
     if not request.name.strip():
         message = '이름을 입력해 주세요.'
     elif request.platform not in PLATFORM_CONFIG:
         message = '아직 지원하지 않는 플랫폼이에요.'
-    elif not clean_keyword_list(request.search_keyword_list):
+    elif is_threads and not clean_keyword_list(request.search_keyword_list):
         message = '검색어를 하나 이상 입력해 주세요.'
+    elif is_instagram and normalize_source_post_url(request) is None:
+        message = '인스타그램 게시글 링크(instagram.com/p/… 또는 /reel/…)를 입력해 주세요.'
     elif request.goal_count < 1 or request.max_scan_count < 1:
         message = '목표 개수와 최대 검토 수는 1 이상이어야 해요.'
     elif request.max_scan_count < request.goal_count:
@@ -66,6 +87,7 @@ def build_targeting_set(request, targeting_set_id=None):
         language=request.language,
         is_verified_excluded=request.is_verified_excluded,
         author_cooldown_day=request.author_cooldown_day,
+        source_post_url=normalize_source_post_url(request),
     )
 
     return targeting_set
@@ -73,7 +95,10 @@ def build_targeting_set(request, targeting_set_id=None):
 
 
 def insert_keyword(cur, targeting_set_id, request):
-    # → 검색어·제외 키워드를 저장한다
+    # → 검색어·제외 키워드를 저장한다. instagram은 키워드를 쓰지 않으므로 저장하지 않는다
+    if request.platform == Platform.INSTAGRAM:
+        return
+
     keyword_group = {
         'search': clean_keyword_list(request.search_keyword_list),
         'exclude': clean_keyword_list(request.exclude_keyword_list),

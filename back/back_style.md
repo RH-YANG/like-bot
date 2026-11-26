@@ -1,6 +1,6 @@
 # Backend Coding Style Guide
 
-FastAPI + PostgreSQL(psycopg2) 백엔드 개발 컨벤션.
+FastAPI + PostgreSQL(psycopg2) + Playwright(worker) 백엔드 개발 컨벤션.
 
 ## 1. 구조와 레이어 책임
 
@@ -9,8 +9,8 @@ FastAPI + PostgreSQL(psycopg2) 백엔드 개발 컨벤션.
 | `api/*_api.py` | 라우팅, 요청·응답 변환, 주요 처리 흐름 조합 |
 | `service/*_service.py` | 비즈니스 로직, 검증, 에러 처리 |
 | `util/` | 공통 기술 처리와 개발 보조 코드 |
-| `util/client/` | 외부 서비스 인증·API 호출·서명 검증·응답 파싱 |
-| `util/handler/` | 공통 예외 처리와 시스템 오류 로그 기록 |
+| `util/client/` | 플랫폼별 브라우저 자동화와 화면 파싱 |
+| `util/handler/` | 플랫폼 계정 상태 예외 등 공통 예외 |
 | `util/test/` | 서비스·DB·외부 연동 회귀 테스트 |
 | `database/dao/*_dao.py` | SQL 실행과 조회 결과 매핑 |
 | `database/schema.py` | DB에 직접 구현된 테이블의 모델 |
@@ -18,11 +18,11 @@ FastAPI + PostgreSQL(psycopg2) 백엔드 개발 컨벤션.
 | `database/dto.py` | API 요청·응답 모델 |
 | `database/dbms_control.py` | DB 커넥션·커서 주입과 반환 |
 | `job/` | worker 실행 루프(`run_worker.py`)와 작업 처리(`*_job.py`) |
-| `llm/`, `config/` | LLM 구현, 주제별 조정값 |
+| `config/` | 주제별 조정값 |
 | `env.py`, `main.py` | 환경변수 로드, 앱 초기화와 라우터 등록 |
 
 - 기본 호출 방향은 `api → service → dao`이며 역방향 호출을 금지한다.
-- API는 Job 체인 진입 함수를 호출할 수 있다. Job 구현도 DB 접근은 Service를 거친다.
+- API는 `run`을 등록할 뿐 worker를 직접 호출하지 않는다. `job/`도 DB 접근은 Service를 거친다.
 - API에서 DAO를 직접 호출하지 않는다. 패키지 폴더에 `__init__.py`를 두지 않는다.
 - API 파일과 라우터는 DB 테이블에 근거한 도메인 단위로 만든다. 테이블명과 꼭 같을 필요는 없고 여러 테이블을 묶을 수 있다
   (`targeting_api`는 `targeting_set`·`target_keyword`를 다룬다). 테이블 근거가 없는 독립 도메인(`platform_api` 등)은 만들지 않는다.
@@ -33,25 +33,25 @@ FastAPI + PostgreSQL(psycopg2) 백엔드 개발 컨벤션.
 
 - 단순 요청은 Service에 위임한다. 복합 요청은 주요 단계와 분기를 API에서 드러낸다.
 - Service 결과에 따른 분기는 허용한다. 도메인 상태 판단·검증·에러 처리는 Service에 둔다.
-- SQL, 암호화, 외부 API 호출, 커넥션 전달, `commit`·`rollback`을 API에 작성하지 않는다.
+- SQL, 브라우저 조작, 커넥션 전달, `commit`·`rollback`을 API에 작성하지 않는다.
 - 원자적으로 처리해야 하는 작업은 하나의 진입 함수로 호출한다. 트랜잭션을 쪼개면서까지
   내부 단계를 API에 노출하지 않는다.
 - 함수 호출 결과는 의미 있는 변수에 먼저 할당하며, 응답 모델 생성자 안에 함수 호출을 중첩하지 않는다.
 - 최종 응답 모델도 반환 대상이 드러나는 변수로 만든 뒤 반환한다.
 
 ```python
-rooms = chat_room_service.select_rooms(member)
+run_response_list = run_service.select_run_list()
 
-chat_room_list = ChatRoomListResponse(rooms=rooms)
+run_list = RunListResponse(run_list=run_response_list)
 
-return chat_room_list
+return run_list
 ```
 
 ### Service와 DAO
 
 - DAO는 테이블당 하나, 파일명은 정확히 `{table}_dao.py`. 담당 테이블만 변경하며 조회용 JOIN·서브쿼리는 허용한다.
 - Service는 `{domain}_service.py`. 응집성과 기존 구조에 따라 관련 테이블을 통합하며, 테이블별로 불필요하게 분리·개명하지 않는다.
-  예: `log_service`는 `log_event`·`log_error`를 담당할 수 있다.
+  예: `targeting_service`는 `targeting_set`·`target_keyword`를 담당한다.
 - 여러 테이블의 변경은 Service에서 DAO·Service를 조합해 한 트랜잭션으로 처리한다.
 - Service는 도메인 조건과 실패 원인을 판단하고, DAO는 SQL 실행만 담당한다.
 - DAO의 첫 인자는 `cur`이다. 커넥션 생성·반환과 `commit`·`rollback`은 하지 않는다.
@@ -62,11 +62,11 @@ return chat_room_list
 
 ### Util과 외부 클라이언트
 
-- Service는 내부 도메인을 위한 레이어이다. 외부 서비스의 인증·API 호출·서명 검증·응답 파싱은 `util/client/`에 둔다.
-- 외부 클라이언트 파일은 `{외부 서비스명}.py`로 명명한다.
+- Service는 내부 도메인을 위한 레이어이다. 플랫폼 화면 조작·파싱은 `util/client/`에 둔다.
 - `util/handler/`에는 각종 핸들러를 위치시킨다.
 - `util/test/`에는 각종 테스트 파일을 위치시킨다. `back` 폴더에서 `python -m pytest util/test`로 실행한다.
 - 브라우저 자동화는 `util/client/{플랫폼}.py`에 둔다. 화면 선택자·라벨은 파일 상단 상수로 모아 화면이 바뀌면 그곳만 고친다.
+  이동·대기·위험 감지 같은 공통 동작과 숫자·시각 파싱은 `util/browser.py`의 `PlatformClient`와 함수로 공유하고, 플랫폼 클라이언트는 이를 상속한다.
 - 계정 상태 예외(로그인 풀림·본인 인증·활동 제한)는 `util/handler/platform_exception.py`에 두고, 감지하면 실행을 즉시 멈춘다.
 
 ### Worker
@@ -91,38 +91,31 @@ return chat_room_list
 - 커넥션 풀과 커서의 생성·반환은 데코레이터가 담당한다. 조회에는 `DictCursor`를 사용한다.
 - 같은 작업에서 함께 성공해야 하는 변경은 하나의 진입 함수에서 처리하고 마지막에 한 번
   커밋한다. 내부 함수에서 다른 `@connect_db` 함수를 호출해 트랜잭션을 분리하지 않는다.
-- 부모·자식 생성, 상태 변경과 이력 저장, JobSession·Job 등록은 같은 트랜잭션에 묶는다.
-- 변경 전에 소유권과 현재 상태를 같은 트랜잭션에서 다시 확인한다. 선행 조회 결과만 믿지 않는다.
+- 타겟팅 세트와 키워드의 저장·교체처럼 함께 바뀌어야 하는 테이블은 같은 트랜잭션에 묶는다.
+- 변경 전에 현재 상태를 같은 트랜잭션에서 다시 확인한다. 선행 조회 결과만 믿지 않는다.
 - 동시 변경과 경쟁하는 조회에는 필요에 따라 행 잠금을 사용하고, 잠금 순서를 일관되게 유지한다.
-- `Depends()`에 직접 사용하는 함수에는 `@connect_db`를 붙이지 않는다.
-  일반 시그니처의 의존성 함수에서 별도 DB 진입 함수를 호출한다.
 
 ```python
 @connect_db
-def create_potion(conn, cur, potion, auto_generate_shadow, member):
-    # → 포션과 선택적 그림자 생성 체인을 함께 저장한다
-    # 1. 포션 저장
-    potion_id = potion_service.insert(conn, cur, potion)
+def create_targeting_set(conn, cur, request):
+    # → 세트와 키워드를 함께 저장한다
+    validate_request(request)
 
-    # 2. 요청된 그림자 체인 등록
-    shadow_id = None
-    if auto_generate_shadow:
-        shadow_id = create_shadow_chain(conn, cur, potion_id, member)
+    targeting_set = build_targeting_set(request)
+    targeting_set_id = targeting_set_dao.insert(cur, targeting_set)
+    insert_keyword(cur, targeting_set_id, request)
 
-    # 3. 전체 변경 확정
     conn.commit()
 
-    return potion_id, shadow_id
+    return targeting_set_id
 ```
 
-### 에러와 민감값
+### 에러
 
 - 서비스 HTTP 오류는 `HTTPException`과 `status` 상수로 표현한다.
-- 입력 검증 실패는 400, 조회 대상 부재는 404로 처리한다. 인증·권한·상태 충돌은 원인에 맞게 구분한다.
+- 입력 검증 실패는 400, 조회 대상 부재는 404, 상태 충돌(같은 플랫폼의 실행 중복, 이미 끝난 실행 중지 등)은 409로 처리한다.
 - 실행됐어야 할 DML의 실패는 `db_fail_routine(conn)`으로 롤백하고 503을 반환한다.
-  정상적인 조회 부재나 이미 교체된 Job 회차를 DML 실패로 취급하지 않는다.
-- 민감값의 평문 저장은 금지한다. 비교만 필요한 값은 SHA-256 해시로 저장·비교하고,
-  재사용을 위해 복호화가 필요한 값은 인증 암호화로 보관한다.
+  정상적인 조회 부재나 기대 상태가 아니어서 0건이 갱신된 경우는 DML 실패로 취급하지 않는다.
 
 ## 3. 모델과 SQL
 
@@ -157,13 +150,12 @@ def create_potion(conn, cur, potion, auto_generate_shadow, member):
 
 ```python
 query = '''
-    UPDATE job
-       SET status = 'done'
-         , finished_at = CURRENT_TIMESTAMP
+    UPDATE run
+       SET status = %s
      WHERE id = %s
-       AND status = 'processing'
+       AND status = ANY(%s)
 '''
-cur.execute(query, (job_id,))
+cur.execute(query, (to_status, run_id, list(from_status_list)))
 ```
 
 ## 4. 이름과 코드 형식
@@ -171,26 +163,24 @@ cur.execute(query, (job_id,))
 ### 이름과 임포트
 
 - 폴더명·파일명·모델명·클래스명·함수명 등 모든 이름은 단수형을 기본으로 한다.
-- 복수형 예외는 변수명에만 적용한다. 단수 변수가 이미 선언되어 있고, 해당 인스턴스들의
-  리스트·컬렉션을 구분해야 할 때 복수형을 사용한다(`member`와 `members`).
-  리스트·컬렉션이라는 이유만으로 복수형을 사용하지 않는다.
+- 복수형은 쓰지 않는다. 리스트 변수는 단수형에 `_list`를 붙인다(`post`와 `post_list`).
 - 파일·함수·변수는 snake_case, 클래스는 PascalCase로 작성한다. 함수명에는 동작 동사를 포함한다.
 - API·Service·DAO 파일은 각각 `*_api.py`, `*_service.py`, `*_dao.py`로 이름 짓는다.
 - 내부 모델은 도메인명, 요청·응답은 `{Action}Request/Response`로 이름 짓는다.
   도메인 간 이름 충돌이 있을 때만 도메인명을 앞에 붙인다.
-- DB 식별자는 `member_id`, `chat_room_id`처럼 의미가 드러나는 `_id` 이름을 사용한다.
+- DB 식별자는 `targeting_set_id`, `run_id`처럼 의미가 드러나는 `_id` 이름을 사용한다.
 - 라우터는 `APIRouter(prefix="/{domain}", tags=["{domain}"])`로 선언한다.
 - Pydantic·도메인 객체는 함수 인자 안에서 생성하지 않고 변수로 만든 뒤 전달한다.
 - 임포트는 표준 라이브러리·서드파티 다음에 빈 줄 1개를 두고 로컬 모듈을 배치한다.
   로컬 레이어 임포트의 상대 순서는 `service → dao → schema → dto`로 한다.
 - Service·DAO는 모듈 전체를 임포트하고, 모델은 정의 파일에서 필요한 클래스를 임포트한다.
-  `as`는 모듈명 축약(`import service.auth_service as auth_service`)이나 이름 충돌 해소에 사용한다.
+  `as`는 모듈명 축약(`import service.run_service as run_service`)이나 이름 충돌 해소에 사용한다.
 - import문은 길이와 관계없이 한 줄로 작성한다.
 
 ### 반환값
 
 - 값을 반환할 때는 반환 대상의 의미가 드러나는 이름으로 변수를 선언·할당하고, 그 변수를 `return`한다.
-  `result`, `data`처럼 대상이 불분명한 이름보다 `job_session_id`, `chat_room_list`처럼 구체적인 이름을 사용한다.
+  `result`, `data`처럼 대상이 불분명한 이름보다 `targeting_set_id`, `run_list`처럼 구체적인 이름을 사용한다.
 - 함수 호출·객체 생성·연산·삼항 조건식을 반환문에 직접 작성하지 않는다.
   조건에 따른 값 선택은 별도 분기로 처리하고, 최종 반환 변수에 할당한다.
 - 이 규칙은 모든 레이어의 함수·메서드·`@property`에 공통으로 적용하며 API 응답 모델도 예외로 두지 않는다.
@@ -222,10 +212,10 @@ cur.execute(query, (job_id,))
 
 - 저장·비교·계산에는 timezone-aware UTC datetime을 사용한다. 현재 시각은
   `datetime.now(timezone.utc)`로 얻고 DB 세션의 timezone도 UTC로 유지한다.
-- 사용자 표시와 LLM 프롬프트·생성 로그의 시각 표기는 필요에 따라 `Asia/Seoul`로 변환한다.
+- 화면에 보여줄 시각은 필요에 따라 `Asia/Seoul`로 변환한다.
 - 환경변수는 `env.py`에서만 읽고 이름·기본값·타입 변환을 관리한다. 호출부는 `import env`를 사용한다.
-- 한 번 정해두고 코드로 관리하는 조정값은 `config/{주제}.py`에 둔다(`config/llm.py`, `config/platform.py`).
+- 한 번 정해두고 코드로 관리하는 조정값은 `config/{주제}.py`에 둔다(`config/platform.py`).
   페이지 크기 같은 비즈니스 상수는 해당 도메인에 둔다.
-  API 키·비밀번호·암호화 키는 환경변수로 관리한다.
+  DB 비밀번호 등 비밀값은 환경변수로 관리한다.
 - `main.py`는 앱 초기화·라이프사이클·공통 예외 처리·라우터 등록을 담당한다.
 - 현재 프런트 프록시를 통한 same-origin 통신 구조에서는 CORS 미들웨어를 추가하지 않는다.

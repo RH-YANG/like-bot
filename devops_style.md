@@ -18,7 +18,7 @@ FastAPI(back) + PostgreSQL 18(db) + React/Vite(front) + Playwright(worker)의 �
 - DB 인증 정보 등 비밀값은 환경변수로 관리한다.
   포트·내부 호스트·네트워크 정책은 Compose에 직접 선언한다.
 - Compose는 루트 `.env`를 자동으로 읽는다. 필요한 변수만 각 컨테이너의 `environment:`로 전달한다.
-- 프런트에 노출하는 값은 공개 정보로 취급한다. 비밀번호와 암호화 키를 프런트에 전달하지 않는다.
+- 프런트에 노출하는 값은 공개 정보로 취급한다. 비밀값을 프런트에 전달하지 않는다.
 - 변수 변경 시 `.env.example`, Compose 설정, 읽는 코드를 함께 갱신한다.
 - 비즈니스 상수는 애플리케이션 코드·설정 파일에서 관리한다.
 - Git 제외 규칙은 루트 `.gitignore`에 모아 작성한다.
@@ -82,7 +82,7 @@ FastAPI(back) + PostgreSQL 18(db) + React/Vite(front) + Playwright(worker)의 �
 - DB 백업은 `pg_dump`를 사용한다. 실행 중인 DB 데이터 디렉터리를 단순 복사하지 않는다.
 - 시간 처리 기준은 UTC이며, DB 세션의 timezone도 UTC로 유지한다.
 - worker의 Chromium 프로필(로그인 상태 포함)은 named volume `browser-profile`을 `/data/browser-profile`에 마운트해 유지한다.
-- Threads 로그인은 front의 '브라우저' 화면(`/browser`)에 띄운 worker 브라우저(noVNC)에서 직접 한다.
+- Threads·Instagram 로그인은 front의 '브라우저' 화면(`/browser`)에 띄운 worker 브라우저(noVNC)에서 직접 한다.
   VNC는 비밀번호 없이 컨테이너 내부에서만 받고, worker 포트는 호스트에 공개하지 않는다.
   같은 화면에서 실행 중인 브라우저 동작도 볼 수 있다.
 - `docker compose down`은 named volume을 유지한다. `down -v`는 DB와 로그인 상태까지 삭제하므로 데이터 초기화가 필요한 경우에만 사용한다.

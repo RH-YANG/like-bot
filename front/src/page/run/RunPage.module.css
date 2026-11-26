@@ -8,3 +8,29 @@
   border-radius: 0.6rem;
   background: #fff;
 }
+
+.modeHint {
+  display: grid;
+  gap: 0.4rem;
+  margin: 1rem 0;
+  color: #888;
+  font-size: 1.3rem;
+}
+
+.modeHint div {
+  display: flex;
+  gap: 1rem;
+}
+
+.modeHint dt {
+  flex: 0 0 9rem;
+  font-weight: 600;
+}
+
+.modeHint dd {
+  margin: 0;
+}
+
+.modeHint .selected {
+  color: #333;
+}

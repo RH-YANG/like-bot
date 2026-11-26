@@ -4,9 +4,8 @@
 
 BEGIN;
 
--- 작성자 쿨다운·실행 시간 상한을 플랫폼 설정(config/platform.py)에서 타겟팅 세트로 옮긴다
+-- 인스타그램: 원본 게시글에 좋아요를 누른 사람을 대상으로 삼는다
 ALTER TABLE targeting_set
-    ADD COLUMN author_cooldown_day integer NOT NULL DEFAULT 14,
-    ADD COLUMN max_run_minute      integer NOT NULL DEFAULT 150;
+    ADD COLUMN source_post_url character varying;
 
 COMMIT;

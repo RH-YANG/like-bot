@@ -12,6 +12,7 @@ export type RunEndReason =
   | 'limit_reached'
   | 'none_approved'
   | 'user_stopped'
+  | 'outside_active_hour'
   | 'login_required'
   | 'challenge_detected'
   | 'action_blocked'

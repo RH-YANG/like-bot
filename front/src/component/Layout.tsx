@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { getLikeUsageList } from '../api/postApi'
-import { LIKE_USAGE_POLLING_INTERVAL_MS } from '../config/label'
+import { LIKE_USAGE_POLLING_INTERVAL_MS, PLATFORM_LABEL } from '../config/label'
 import { useApiData } from '../hook/useApiData'
 import s from './Layout.module.css'
 
@@ -38,15 +38,17 @@ function Layout() {
         </nav>
         <div className={s.status}>
           {likeUsageList?.map((likeUsage) => (
-            <span key={likeUsage.platform} title="최근 24시간 / 최근 1시간 좋아요 수">
-              {likeUsage.platform} 오늘 {likeUsage.dailyLikedCount}/{likeUsage.dailyLikeLimit} · 1시간{' '}
+            <span key={likeUsage.platform} title="좋아요: 최근 24시간 / 최근 1시간 (실패한 클릭 포함) · 방문: 최근 24시간 프로필 방문">
+              {likeUsage.riskUnlockAt && '🔒 '}
+              {PLATFORM_LABEL[likeUsage.platform]} 좋아요 {likeUsage.dailyLikedCount}/{likeUsage.dailyLikeLimit} · 1시간{' '}
               {likeUsage.hourlyLikedCount}/{likeUsage.hourlyLikeLimit}
+              {likeUsage.dailyVisitLimit !== null && ` · 방문 ${likeUsage.dailyVisitedCount}/${likeUsage.dailyVisitLimit}`}
             </span>
           ))}
         </div>
       </header>
       <main className={s.main}>
-        <Outlet />
+        <Outlet context={likeUsageList} />
       </main>
     </div>
   )

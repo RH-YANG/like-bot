@@ -1,4 +1,4 @@
-import type { Language } from '../type/targetingSetType'
+import type { Language, Platform } from '../type/targetingSetType'
 import type { RunEndReason, RunMode, RunStatus } from '../type/runType'
 import type { PostStatus } from '../type/postType'
 
@@ -8,6 +8,17 @@ import type { PostStatus } from '../type/postType'
 export const BROWSER_VIEW_URL = '/vnc/vnc.html?autoconnect=1&reconnect=1&resize=scale&path=vnc/websockify'
 export const POLLING_INTERVAL_MS = 3000
 export const LIKE_USAGE_POLLING_INTERVAL_MS = 15000
+
+
+export const PLATFORM_LABEL: Record<Platform, string> = {
+  threads: 'Threads',
+  instagram: 'Instagram',
+  x: 'X',
+}
+
+
+// 지금 실행할 수 있는 플랫폼(back의 config/platform.py와 맞춘다)
+export const SUPPORTED_PLATFORM_LIST: Platform[] = ['threads', 'instagram']
 
 
 export const RUN_MODE_LABEL: Record<RunMode, string> = {
@@ -27,12 +38,13 @@ export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
 
 export const RUN_END_REASON_LABEL: Record<RunEndReason, string> = {
   goal_reached: '목표 달성',
-  search_exhausted: '검색 결과 소진',
+  search_exhausted: '대상 소진',
   max_scan_reached: '최대 검토 수 도달',
   max_duration_reached: '최대 실행 시간 초과',
   limit_reached: '좋아요 상한 도달',
   none_approved: '승인한 글 없음',
   user_stopped: '사용자 중지',
+  outside_active_hour: '활동 시간대 벗어남',
   login_required: '로그인 필요',
   challenge_detected: '본인 인증 요구',
   action_blocked: '활동 제한 감지',
@@ -51,6 +63,9 @@ export const SKIP_REASON_LABEL: Record<string, string> = {
   verified: '인증 계정',
   language: '대상 언어 아님',
   unreadable: '읽기 실패',
+  private: '비공개 계정',
+  no_post: '게시글 없음',
+  own_account: '내 계정',
 }
 
 

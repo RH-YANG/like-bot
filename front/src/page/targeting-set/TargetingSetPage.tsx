@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createTargetingSet, deleteTargetingSet, getTargetingSetList, updateTargetingSet } from '../../api/targetingApi'
-import { LANGUAGE_LABEL } from '../../config/label'
+import { LANGUAGE_LABEL, PLATFORM_LABEL } from '../../config/label'
 import { useApiData } from '../../hook/useApiData'
 import { useSubmit } from '../../hook/useSubmit'
 import type { SaveTargetingSetRequest, TargetingSet } from '../../type/targetingSetType'
@@ -71,6 +71,7 @@ function TargetingSetPage() {
         <thead>
           <tr>
             <th>이름</th>
+            <th>플랫폼</th>
             <th>언어</th>
             <th>목표/최대 검토</th>
             <th>최대 시간</th>
@@ -78,7 +79,7 @@ function TargetingSetPage() {
             <th>기간</th>
             <th>좋아요 상한</th>
             <th>인증 제외</th>
-            <th>검색어</th>
+            <th>검색어·원본 게시글</th>
             <th>제외 키워드</th>
             <th />
           </tr>
@@ -87,7 +88,8 @@ function TargetingSetPage() {
           {targetingSetList?.map((targetingSet) => (
             <tr key={targetingSet.id}>
               <td>{targetingSet.name}</td>
-              <td>{LANGUAGE_LABEL[targetingSet.language]}</td>
+              <td>{PLATFORM_LABEL[targetingSet.platform]}</td>
+              <td>{targetingSet.platform === 'instagram' ? '-' : LANGUAGE_LABEL[targetingSet.language]}</td>
               <td>
                 {targetingSet.goalCount}/{targetingSet.maxScanCount}
               </td>
@@ -96,7 +98,15 @@ function TargetingSetPage() {
               <td>{targetingSet.maxPostAgeHour === null ? '제한 없음' : `${targetingSet.maxPostAgeHour}시간`}</td>
               <td>{targetingSet.maxLikeCount ?? '제한 없음'}</td>
               <td>{targetingSet.isVerifiedExcluded ? '예' : '아니오'}</td>
-              <td>{targetingSet.searchKeywordList.join(', ')}</td>
+              <td>
+                {targetingSet.sourcePostUrl ? (
+                  <a href={targetingSet.sourcePostUrl} target="_blank" rel="noreferrer">
+                    원본 게시글
+                  </a>
+                ) : (
+                  targetingSet.searchKeywordList.join(', ')
+                )}
+              </td>
               <td>{targetingSet.excludeKeywordList.join(', ') || '-'}</td>
               <td>
                 <button onClick={() => handleEdit(targetingSet)}>수정</button>{' '}

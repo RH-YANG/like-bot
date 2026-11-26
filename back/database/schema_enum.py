@@ -36,6 +36,7 @@ class RunEndReason(StrEnum):
     LIMIT_REACHED = 'limit_reached'                  # 플랫폼 일간·시간당 상한 도달
     NONE_APPROVED = 'none_approved'                  # 승인 모드에서 승인한 글 없음
     USER_STOPPED = 'user_stopped'                    # 사용자가 중지
+    OUTSIDE_ACTIVE_HOUR = 'outside_active_hour'      # 플랫폼 활동 시간대(config/platform.py)를 벗어남
     LOGIN_REQUIRED = 'login_required'                # 로그인 풀림
     CHALLENGE_DETECTED = 'challenge_detected'        # 본인 인증·캡차 요구
     ACTION_BLOCKED = 'action_blocked'                # 활동 제한 메시지 감지
@@ -63,3 +64,6 @@ class SkipReason(StrEnum):
     VERIFIED = 'verified'                            # 인증 배지 계정
     LANGUAGE = 'language'                            # 타겟팅 세트의 대상 언어가 아닌 글
     UNREADABLE = 'unreadable'                        # 게시 시각·본문 파싱 실패
+    PRIVATE = 'private'                              # 비공개 계정(instagram)
+    NO_POST = 'no_post'                              # 게시글이 없는 계정(instagram)
+    OWN_ACCOUNT = 'own_account'                      # 좋아요를 누르는 계정 자신(instagram 좋아요 목록에 섞인 경우)

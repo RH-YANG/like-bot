@@ -6,9 +6,10 @@ from playwright.sync_api import sync_playwright
 
 import service.run_service as run_service
 import job.like_job as like_job
-from database.schema_enum import RunEndReason
+from database.schema_enum import Platform, RunEndReason
 from util.browser import open_browser_context, get_main_page, is_page_alive
 from util.client.threads import ThreadsClient
+from util.client.instagram import InstagramClient
 
 
 
@@ -19,6 +20,11 @@ from util.client.threads import ThreadsClient
 logger = logging.getLogger('run_worker')
 
 POLL_SEC = 3
+# 실행 플랫폼별 화면 자동화 클라이언트. 같은 브라우저(로그인 프로필)를 함께 쓴다
+CLIENT_CLASS = {
+    Platform.THREADS: ThreadsClient,
+    Platform.INSTAGRAM: InstagramClient,
+}
 
 
 
@@ -74,7 +80,8 @@ def main():
                 continue
 
             try:
-                like_job.execute_run(run, ThreadsClient(page))
+                client = CLIENT_CLASS[run.platform](page)
+                like_job.execute_run(run, client)
             except SystemExit:
                 run_service.finish_run(run.id, RunEndReason.INTERRUPTED)
                 raise

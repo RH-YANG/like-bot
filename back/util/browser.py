@@ -1,13 +1,16 @@
 import json
 import logging
-from datetime import datetime
+import random
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 import env
+from util.handler.platform_exception import ChallengeDetectedError, ActionBlockedError
 
 
 
-# ========== worker 브라우저 (로그인 상태를 유지하는 Chromium 프로필) ==========
+# ========== worker 브라우저 (로그인 상태를 유지하는 Chromium 프로필)와 플랫폼 클라이언트 공통 동작 ==========
 
 
 
@@ -15,6 +18,10 @@ logger = logging.getLogger('browser')
 
 WINDOW_WIDTH = 1280
 WINDOW_HEIGHT = 900
+NAVIGATION_TIMEOUT_MS = 30000
+# Meta 계열(Threads·Instagram) 공통 본인 인증·정지 화면 주소
+CHALLENGE_URL_PART_LIST = ['/challenge', '/checkpoint', '/accounts/suspended', '/accounts/disabled']
+COUNT_UNIT = {'천': 1_000, '만': 10_000, 'K': 1_000, 'k': 1_000, 'M': 1_000_000, 'm': 1_000_000}
 
 
 
@@ -109,3 +116,76 @@ def save_page_snapshot(page, name):
         logger.warning('진단 화면(%s)을 저장하지 못했어요.', name, exc_info=True)
 
     return saved_dir
+
+
+
+def parse_count(count_text):
+    # '12', '1,234', '1.2천', '3만', '1.2K', '3M' → 정수. 표시가 없으면 0, 해석할 수 없으면 None
+    text = (count_text or '').strip().replace(',', '')
+    match = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(천|만|K|k|M|m)?', text)
+
+    count = None
+    if text == '':
+        count = 0
+    elif match is not None:
+        unit = COUNT_UNIT.get(match.group(2), 1)
+        count = int(float(match.group(1)) * unit)
+
+    return count
+
+
+
+def parse_posted_at(posted_at_text):
+    # ISO 8601 시각 → timezone-aware datetime. 해석할 수 없으면 None
+    posted_at = None
+    try:
+        posted_at = datetime.fromisoformat(posted_at_text)
+    except (TypeError, ValueError):
+        posted_at = None
+    if posted_at is not None and posted_at.tzinfo is None:
+        posted_at = posted_at.replace(tzinfo=timezone.utc)
+
+    return posted_at
+
+
+
+class PlatformClient:
+    # 플랫폼 화면 자동화 공통 동작. 하위 클래스가 HOME_URL·BLOCK_PHRASE_LIST·PAGE_SETTLE_SEC를 정한다
+    HOME_URL = ''
+    BLOCK_PHRASE_LIST = []                           # 대화상자에 보이면 활동 제한으로 보는 문구
+    PAGE_SETTLE_SEC = (2.0, 4.0)                     # 페이지 이동 뒤 기다리는 시간
+
+
+
+    def __init__(self, page):
+        self.page = page
+
+
+
+    def pause(self, second_range):
+        self.page.wait_for_timeout(random.uniform(*second_range) * 1000)
+
+
+
+    def goto(self, url):
+        self.page.goto(url, wait_until='domcontentloaded', timeout=NAVIGATION_TIMEOUT_MS)
+        self.pause(self.PAGE_SETTLE_SEC)
+        self.check_risk()
+
+
+
+    def check_risk(self):
+        # 본인 인증 화면이나 활동 제한 안내가 보이면 예외를 던진다
+        current_url = self.page.url
+        if any(part in current_url for part in CHALLENGE_URL_PART_LIST):
+            raise ChallengeDetectedError(current_url)
+
+        dialog_text = '\n'.join(self.page.locator('[role="dialog"]').all_inner_texts())
+        if any(phrase in dialog_text for phrase in self.BLOCK_PHRASE_LIST):
+            raise ActionBlockedError(dialog_text[:300])
+
+
+
+    def open_home(self):
+        # worker 시작 시 noVNC에서 로그인할 수 있게 홈을 띄운다(위험 감지 없이)
+        self.page.goto(self.HOME_URL, wait_until='domcontentloaded', timeout=NAVIGATION_TIMEOUT_MS)

@@ -1,13 +1,12 @@
 import logging
 import random
-import re
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 from urllib.parse import quote
 from pydantic import BaseModel
 
-from util.browser import save_page_snapshot
-from util.handler.platform_exception import LoginRequiredError, ChallengeDetectedError, ActionBlockedError
+from util.browser import PlatformClient, save_page_snapshot, parse_count, parse_posted_at
+from util.handler.platform_exception import LoginRequiredError
 
 
 
@@ -26,8 +25,6 @@ LABEL = {
     'verified': ['인증됨', 'Verified'],
 }
 BLOCK_PHRASE_LIST = ['나중에 다시 시도', 'Try Again Later', '활동이 제한', '제한되었습니다', 'restrict certain activity']
-CHALLENGE_URL_PART_LIST = ['/challenge', '/checkpoint', '/accounts/suspended', '/accounts/disabled']
-NAVIGATION_TIMEOUT_MS = 30000
 PAGE_SETTLE_SEC = (2.0, 4.0)
 SCROLL_PAUSE_SEC = (1.5, 3.5)
 SCROLL_DISTANCE_PX = (900, 1600)
@@ -133,35 +130,6 @@ def build_search_url(keyword):
 
 
 
-def parse_count(count_text):
-    # '12', '1,234', '1.2천', '3만', '1.2K', '3M' → 정수. 표시가 없으면 0, 해석할 수 없으면 None
-    text = (count_text or '').strip().replace(',', '')
-    match = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(천|만|K|k|M|m)?', text)
-
-    count = None
-    if text == '':
-        count = 0
-    elif match is not None:
-        unit = {'천': 1_000, '만': 10_000, 'K': 1_000, 'k': 1_000, 'M': 1_000_000, 'm': 1_000_000}.get(match.group(2), 1)
-        count = int(float(match.group(1)) * unit)
-
-    return count
-
-
-
-def parse_posted_at(posted_at_text):
-    posted_at = None
-    try:
-        posted_at = datetime.fromisoformat(posted_at_text)
-    except (TypeError, ValueError):
-        posted_at = None
-    if posted_at is not None and posted_at.tzinfo is None:
-        posted_at = posted_at.replace(tzinfo=timezone.utc)
-
-    return posted_at
-
-
-
 def build_threads_post(raw_post):
     threads_post = ThreadsPost(
         post_code=raw_post['postCode'],
@@ -177,33 +145,10 @@ def build_threads_post(raw_post):
 
 
 
-class ThreadsClient:
-    def __init__(self, page):
-        self.page = page
-
-
-
-    def pause(self, second_range):
-        self.page.wait_for_timeout(random.uniform(*second_range) * 1000)
-
-
-
-    def goto(self, url):
-        self.page.goto(url, wait_until='domcontentloaded', timeout=NAVIGATION_TIMEOUT_MS)
-        self.pause(PAGE_SETTLE_SEC)
-        self.check_risk()
-
-
-
-    def check_risk(self):
-        # 본인 인증 화면이나 활동 제한 안내가 보이면 예외를 던진다
-        current_url = self.page.url
-        if any(part in current_url for part in CHALLENGE_URL_PART_LIST):
-            raise ChallengeDetectedError(current_url)
-
-        dialog_text = '\n'.join(self.page.locator('[role="dialog"]').all_inner_texts())
-        if any(phrase in dialog_text for phrase in BLOCK_PHRASE_LIST):
-            raise ActionBlockedError(dialog_text[:300])
+class ThreadsClient(PlatformClient):
+    HOME_URL = THREADS_URL
+    BLOCK_PHRASE_LIST = BLOCK_PHRASE_LIST
+    PAGE_SETTLE_SEC = PAGE_SETTLE_SEC
 
 
 
@@ -214,11 +159,6 @@ class ThreadsClient:
         login_link_count = self.page.locator('a[href*="/login"]').count()
         if is_login_page or login_link_count > 0:
             raise LoginRequiredError(self.page.url)
-
-
-
-    def open_home(self):
-        self.page.goto(THREADS_URL, wait_until='domcontentloaded', timeout=NAVIGATION_TIMEOUT_MS)
 
 
 

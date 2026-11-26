@@ -13,6 +13,7 @@ from database.schema_enum import Platform, RunMode, RunStatus, RunEndReason, Pos
 class TargetingSet(BaseModel):
     '''
     프런트에서 조작하는 타겟팅 조건 묶음(검색어·게시글 조건·실행 분량).
+    threads는 검색어, instagram은 원본 게시글(source_post_url)에 좋아요를 누른 사람이 대상이다.
     삭제해도 실행 이력은 run.targeting_snapshot으로 남는다.
     '''
     id: Optional[int] = None                    # PK
@@ -27,6 +28,7 @@ class TargetingSet(BaseModel):
     language: Literal['ko', 'ja', 'en'] = 'ko'  # 대상 게시글 언어
     is_verified_excluded: bool = True           # 인증 배지 계정 제외
     author_cooldown_day: int = 14               # 같은 작성자에게 다시 좋아요하기까지 최소 일수
+    source_post_url: Optional[str] = None       # instagram: 좋아요 누른 사람을 대상으로 삼을 원본 게시글 링크
 
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -79,7 +81,7 @@ class Run(BaseModel):
     end_reason: Optional[RunEndReason] = None
     targeting_snapshot: dict                     # 실행 시점의 타겟팅 세트·키워드·플랫폼 설정 사본(jsonb)
 
-    scanned_count: int = 0                       # 검토한 게시글 수 (세트의 max_scan_count와 비교)
+    scanned_count: int = 0                       # 검토한 게시글 수, instagram은 방문한 프로필 수 (세트의 max_scan_count와 비교)
     liked_count: int = 0
     skip_count: dict = {}                        # 건너뛴 이유별 개수 {SkipReason 값: 개수} (jsonb)
     error_message: Optional[str] = None
@@ -106,7 +108,7 @@ class Post(BaseModel):
     posted_at: Optional[datetime] = None         # '2일 전' 같은 상대 표기를 UTC로 환산한 값
     like_count: Optional[int] = None             # 판정 시점 값
     
-    search_keyword: str                          # 이 글을 찾은 검색어
+    search_keyword: str                          # 이 글을 찾은 검색어(threads) 또는 원본 게시글 코드(instagram)
     status: PostStatus                           # 자동모드: liked·failed | 승인모드: candidate → approved·rejected → liked·failed
     liked_at: Optional[datetime] = None          # 상한·쿨다운 계산 기준
     created_at: Optional[datetime] = None        # 최초 판정 시각

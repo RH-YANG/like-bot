@@ -1,6 +1,6 @@
 # 프론트엔드 개발 컨벤션
 
-React 18 · TypeScript · Vite · React Router v6 · Axios · Zustand · CSS Modules
+React 18 · TypeScript · Vite · React Router v6 · Axios · CSS Modules
 
 ## 파일 배치
 
@@ -9,16 +9,14 @@ React 18 · TypeScript · Vite · React Router v6 · Axios · Zustand · CSS Mod
 | `src/api/` | 공통 client를 사용하는 API 호출 함수 |
 | `src/component/` | 여러 페이지에서 재사용하는 컴포넌트 |
 | `src/page/` | 라우트별 페이지와 전용 컴포넌트·훅 |
-| `src/hook/` | 여러 곳에서 사용하는 훅. 도메인별로 분리하며 UI 훅은 `ui/`에 배치 |
-| `src/store/` | 도메인별 Zustand 전역 상태 |
+| `src/hook/` | 여러 곳에서 사용하는 훅 |
 | `src/type/` | 여러 모듈이 공유하는 도메인 타입 |
 | `src/util/` | React에 의존하지 않는 공통 로직 |
 | `src/config/` | 설정과 고정 데이터 |
-| `src/asset/` | 이미지·폰트 등 정적 리소스 |
 
 - 한 기능에서만 쓰는 컴포넌트·훅·타입은 해당 기능 폴더에 둔다. 실제로 공유할 때 공통 폴더로 옮긴다.
-- 기능 폴더 루트에는 컨테이너, CSS Module, 전용 훅을 둔다. 파일이 많아지면 `thread/`, `input/`처럼 역할별로 나눈다.
-- 폴더명은 담긴 구성원의 역할을 나타내고, 불필요한 중첩과 `thread/Thread` 같은 이름 반복은 피한다.
+- 기능 폴더 루트에는 컨테이너, CSS Module, 전용 훅을 둔다. 파일이 많아지면 `card/`, `form/`처럼 역할별로 나눈다.
+- 폴더명은 담긴 구성원의 역할을 나타내고, 불필요한 중첩과 `card/Card` 같은 이름 반복은 피한다.
 
 ## 이름
 
@@ -26,37 +24,33 @@ React 18 · TypeScript · Vite · React Router v6 · Axios · Zustand · CSS Mod
 |---|---|
 | 컴포넌트·페이지 | PascalCase. 파일명과 대표 컴포넌트명을 일치시킨다: `Header.tsx` |
 | CSS Module | 컴포넌트명과 일치: `Header.module.css` |
-| 훅 | `use{Feature}.ts`. 역할 구분이 필요할 때만 접미어 추가: `useIntroSequence.ts` |
-| API·스토어·타입 | `{domain}Api.ts`, `{domain}Store.ts`, `{domain}Type.ts` |
-| 폴더·라우트 | 소문자 kebab-case: `make-potion/`, `/my-room` |
-| 이미지 | snake_case: `my_room_clouds.webp` |
+| 훅 | `use{Feature}.ts`: `useApiData.ts`, `useSubmit.ts`. 역할 구분이 필요할 때만 접미어를 붙인다 |
+| API·타입 | `{domain}Api.ts`, `{domain}Type.ts` |
+| 폴더·라우트 | 소문자 kebab-case: `targeting-set/`, `/targeting-set` |
 
 - 일반 변수·함수·CSS 클래스는 camelCase, 상수는 UPPER_SNAKE_CASE를 사용한다.
 - boolean은 `is`, 이벤트 핸들러는 `handle`, state setter는 `set`, 토글 함수는 `toggle` 접두어를 사용한다.
 - 폴더명·파일명·모델명·클래스명·함수명 등 모든 이름은 단수형을 기본으로 한다.
-- 복수형 예외는 변수명에만 적용한다. 단수 변수가 이미 선언되어 있고, 해당 인스턴스들의
-  리스트·컬렉션을 구분해야 할 때만 복수형을 사용한다(`member`와 `members`).
-  리스트·컬렉션이라는 이유만으로 복수형을 사용하지 않는다.
+- 복수형은 쓰지 않는다. 배열 변수는 단수형에 `List`를 붙인다(`author`와 `authorList`).
 - `Controller`, `Manager`처럼 역할이 모호한 훅 접미어는 피한다.
 
 ## 컴포넌트
 
-- 내부 순서: `store → state → hook → handler → effect → return`. 필요한 섹션만 `// --- 섹션명`으로 구분한다.
+- 내부 순서: `state → hook → handler → effect → return`. 필요한 섹션만 `// --- 섹션명`으로 구분한다.
 - `export default ComponentName`은 파일 하단에 단독으로 작성한다.
 - props·state에 의존하지 않는 상수는 컴포넌트 밖에 둔다.
 - 렌더 중 계산할 수 있는 값은 별도 state로 저장하지 않는다.
-- 팝업·새 창은 클릭 핸들러에서 지연 없이 연다. 연출용 지연 시간은 이름 있는 상수로 선언한다.
 
 ## API와 훅
 
-- API 함수는 `api/client.ts`의 공통 인스턴스로만 호출하며 인증 헤더는 client에 맡긴다.
-- API 파일의 도메인은 백엔드 엔드포인트를 따른다: `/member/consent` → `memberApi.ts`.
-- API 함수는 React·상태 관리에 의존하지 않으며 응답을 가공하지 않는다. 응답 타입은 제네릭으로 지정한다: `client.post<LoginResponse>(...)`.
+- API 함수는 `api/client.ts`의 공통 인스턴스로만 호출한다.
+- API 파일의 도메인은 백엔드 엔드포인트를 따른다: `/run/{runId}/stop` → `runApi.ts`.
+- API 함수는 React·상태 관리에 의존하지 않으며 응답을 가공하지 않는다. 응답 타입은 제네릭으로 지정한다: `client.post<CreateRunResponse>(...)`.
 - API 소비 훅은 API 함수를 통해 요청하고 `{ data, isLoading, error, ...handlers }` 형태로 반환한다.
   단순 조회는 `hook/useApiData`(폴링·재조회 포함), 변경 요청은 `hook/useSubmit`(중복 제출 방지)을 사용한다.
 - 오류는 `ApiError`로 관리한다. 사용자용 `message`와 응답 `status`를 담고, 오류 초기화용 `clearError`를 제공한다.
 - 제출 중 중복 호출을 막고 성공 여부나 결과를 반환한다. 내비게이션은 페이지에서 결정한다.
-- 타이머·이벤트 리스너·이미지 로드 핸들러는 cleanup에서 해제한다. 이미지 로드 등 비동기 작업은 실패 경로도 처리한다.
+- 타이머(폴링 등)·이벤트 리스너는 cleanup에서 해제한다.
 
 ## 타입
 

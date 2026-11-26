@@ -30,3 +30,9 @@
   grid-column: 1 / -1;
   gap: 0.8rem;
 }
+
+.hint {
+  color: #888;
+  font-size: 1.2rem;
+  line-height: 1.5;
+}

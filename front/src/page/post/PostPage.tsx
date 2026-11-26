@@ -60,7 +60,7 @@ function PostPage() {
             <th>상태</th>
             <th>작성자</th>
             <th>본문</th>
-            <th>검색어</th>
+            <th>검색어·원본</th>
             <th>당시 좋아요</th>
             <th>실행</th>
           </tr>

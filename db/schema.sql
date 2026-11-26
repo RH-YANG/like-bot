@@ -15,11 +15,12 @@ CREATE TABLE targeting_set (
     language             character varying NOT NULL DEFAULT 'ko',                        -- ko | ja | en (ISO 639-1)
     is_verified_excluded boolean NOT NULL DEFAULT true,                                  -- 인증 배지 계정 제외
     author_cooldown_day  integer NOT NULL DEFAULT 14,                                    -- 같은 작성자에게 다시 좋아요하기까지 최소 일수
+    source_post_url      character varying,                                              -- instagram: 좋아요 누른 사람을 대상으로 삼을 원본 게시글 링크
     created_at           timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at           timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT targeting_set_pk PRIMARY KEY (id)
 );
-COMMENT ON TABLE targeting_set IS '프런트에서 조작하는 타겟팅 조건 묶음. 삭제해도 실행 이력은 run.targeting_snapshot으로 남는다.';
+COMMENT ON TABLE targeting_set IS '프런트에서 조작하는 타겟팅 조건 묶음. threads는 검색어, instagram은 원본 게시글의 좋아요 누른 사람이 대상이다. 삭제해도 실행 이력은 run.targeting_snapshot으로 남는다.';
 
 
 
@@ -60,9 +61,9 @@ CREATE TABLE run (
     platform           character varying NOT NULL,                                       -- threads | instagram | x
     mode               character varying NOT NULL DEFAULT 'auto',                        -- auto: 바로 좋아요 | approval: 승인한 글만 좋아요
     status             character varying NOT NULL DEFAULT 'pending',                     -- pending | running | awaiting_approval | stopping | finished
-    end_reason         character varying,                                                -- goal_reached | search_exhausted | max_scan_reached | max_duration_reached | limit_reached | none_approved | user_stopped | login_required | challenge_detected | action_blocked | interrupted | error
+    end_reason         character varying,                                                -- goal_reached | search_exhausted | max_scan_reached | max_duration_reached | limit_reached | none_approved | user_stopped | outside_active_hour | login_required | challenge_detected | action_blocked | interrupted | error
     targeting_snapshot jsonb NOT NULL,                                                   -- 실행 시점의 타겟팅 세트·키워드·플랫폼 설정 사본
-    scanned_count      integer NOT NULL DEFAULT 0,                                       -- 검토한 게시글 수
+    scanned_count      integer NOT NULL DEFAULT 0,                                       -- 검토한 게시글 수(instagram은 방문한 프로필 수)
     liked_count        integer NOT NULL DEFAULT 0,                                       -- 실제로 좋아요를 누른 수
     skip_count         jsonb NOT NULL DEFAULT '{}',                                      -- 건너뛴 이유별 개수 {skip_reason: count}
     error_message      character varying,
@@ -89,7 +90,7 @@ CREATE TABLE post (
     content        character varying,
     posted_at      timestamp with time zone,
     like_count     integer,                                                              -- 판정 시점 좋아요 수
-    search_keyword character varying NOT NULL,                                           -- 이 글을 찾은 검색어
+    search_keyword character varying NOT NULL,                                           -- 이 글을 찾은 검색어(threads) 또는 원본 게시글 코드(instagram)
     status         character varying NOT NULL,                                           -- candidate | approved | rejected | liked | failed
     liked_at       timestamp with time zone,                                             -- 상한·쿨다운 계산 기준
     created_at     timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,

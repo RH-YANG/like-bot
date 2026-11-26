@@ -1,4 +1,6 @@
 from dataclasses import asdict
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from fastapi import HTTPException, status
 from psycopg2.errors import UniqueViolation
 
@@ -24,6 +26,7 @@ BROWSER_STATUS_LIST = [RunStatus.RUNNING, RunStatus.STOPPING]
 ACTIVE_CONFLICT_MESSAGE = '같은 플랫폼에서 진행 중인 실행이 있어요. 끝난 뒤 다시 시도해 주세요.'
 # 세트에 컬럼이 추가되기 전에 만든 실행의 snapshot은 테이블 모델 기본값으로 채운다
 TARGETING_SET_DEFAULT = {name: field.default for name, field in TargetingSet.model_fields.items() if not field.is_required()}
+KST = ZoneInfo('Asia/Seoul')
 
 
 
@@ -77,6 +80,51 @@ def finish_stale_run(cur, stale_second):
 
 
 
+def is_active_hour(start_hour, end_hour, now):
+    # → 지금이 활동 시간대(KST, start 포함·end 제외)인지. 시간대가 없으면 항상 True
+    is_active = True
+    if start_hour is not None and end_hour is not None:
+        is_active = start_hour <= now.astimezone(KST).hour < end_hour
+
+    return is_active
+
+
+
+def format_kst(moment):
+    # → 사용자 안내용 'MM/DD HH:MM'(KST)
+    kst_text = moment.astimezone(KST).strftime('%m/%d %H:%M')
+
+    return kst_text
+
+
+
+def check_run_allowed(cur, platform, platform_config, is_visit_needed=True):
+    # → 실행 전에 활동 시간대·제한 감지 잠금·일간 좋아요·방문 상한을 확인한다. 막혀 있으면 400·409
+    # is_visit_needed가 False면(승인 후 좋아요 단계) 방문 상한은 보지 않는다
+    now = datetime.now(timezone.utc)
+    if not is_active_hour(platform_config.active_start_hour, platform_config.active_end_hour, now):
+        message = f'활동 시간대({platform_config.active_start_hour}~{platform_config.active_end_hour}시)에만 실행할 수 있어요.'
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
+
+    risk_unlock_at = post_service.find_risk_unlock_at(cur, platform, platform_config)
+    if risk_unlock_at is not None:
+        message = f'활동 제한·본인 인증이 감지돼 {format_kst(risk_unlock_at)}까지 이 플랫폼 실행을 막아 두었어요. 계정 상태를 먼저 확인해 주세요.'
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=message)
+
+    like_unlock_at = post_service.find_like_unlock_at(cur, platform, platform_config)
+    if like_unlock_at is not None:
+        message = f'최근 24시간 좋아요 상한({platform_config.daily_like_limit}개)에 도달했어요. {format_kst(like_unlock_at)} 이후 다시 실행할 수 있어요.'
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=message)
+
+    visit_unlock_at = None
+    if is_visit_needed:
+        visit_unlock_at = post_service.find_visit_unlock_at(cur, platform, platform_config)
+    if visit_unlock_at is not None:
+        message = f'최근 24시간 프로필 방문 상한({platform_config.daily_visit_limit}회)에 도달했어요. {format_kst(visit_unlock_at)} 이후부터 다시 실행할 수 있어요.'
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=message)
+
+
+
 def select_run_for_update(cur, run_id):
     # → 실행을 잠그고 조회한다. 없으면 404
     run = run_dao.select_by_id(cur, run_id, is_for_update=True)
@@ -102,6 +150,7 @@ def create_run(conn, cur, request):
     platform_config = PLATFORM_CONFIG.get(targeting_set_response.platform)
     if platform_config is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail='아직 지원하지 않는 플랫폼이에요.')
+    check_run_allowed(cur, targeting_set_response.platform, platform_config)
 
     # 3. 실행 저장. 같은 플랫폼에 진행 중인 실행이 있으면 부분 UNIQUE 인덱스가 막는다
     targeting_snapshot = build_targeting_snapshot(targeting_set_response, platform_config)
@@ -176,6 +225,8 @@ def approve_run(conn, cur, run_id, approved_post_id_list):
     run = select_run_for_update(cur, run_id)
     if run.status != RunStatus.AWAITING_APPROVAL:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail='승인을 기다리는 실행이 아니에요.')
+    if approved_post_id_list:
+        check_run_allowed(cur, run.platform, PLATFORM_CONFIG[run.platform], False)
 
     # 2. 승인·거절 반영
     post_dao.update_run_candidate(cur, run_id, approved_post_id_list)

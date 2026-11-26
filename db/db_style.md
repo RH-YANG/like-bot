@@ -5,7 +5,7 @@ PostgreSQL 18의 로컬 스키마 설계·관리 컨벤션. Docker 컨테이너�
 ## 목차
 
 1. [테이블 설계](#1-테이블-설계)
-   - [PK 컬럼](#pk-컬럼) · [FK 컬럼](#fk-컬럼) · [복합 PK](#복합-pk)
+   - [PK 컬럼](#pk-컬럼) · [FK 컬럼](#fk-컬럼)
    - [제약조건 네이밍](#제약조건-네이밍) · [UNIQUE / 인덱스 규칙](#unique--인덱스-규칙)
    - [공통 컬럼 규칙](#공통-컬럼-규칙) · [문서화](#문서화)
 2. [디렉토리 구조](#2-디렉토리-구조) — 파일 배치, 컨테이너 구성표
@@ -20,32 +20,25 @@ PostgreSQL 18의 로컬 스키마 설계·관리 컨벤션. Docker 컨테이너�
 - `GENERATED ALWAYS AS IDENTITY` 사용 (시퀀스를 별도로 만들지 않는다)
 
 ```sql
-CREATE TABLE member (
-    id    integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    email character varying NOT NULL,
-    name  character varying
+CREATE TABLE author (
+    id     integer GENERATED ALWAYS AS IDENTITY,
+    handle character varying NOT NULL,
+    CONSTRAINT author_pk PRIMARY KEY (id)
 );
 ```
 
 ### FK 컬럼
-- FK 컬럼명은 **`{참조 테이블명}_id`** 형식으로 작성한다 (`member_id`는 어디에 있든 `member.id`를 가리킨다)
+- FK 컬럼명은 **`{참조 테이블명}_id`** 형식으로 작성한다 (`run_id`는 어디에 있든 `run.id`를 가리킨다)
 - 컬럼명만 보고 참조 테이블을 바로 추론할 수 있어야 한다 (약어 사용 금지)
 
 ```sql
-CREATE TABLE protein (
-    id        integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    member_id integer NOT NULL REFERENCES member(id),
-    name      character varying
-);
-```
-
-### 복합 PK
-- 매핑/연결 테이블은 서러게이트 키 없이 자연 복합키 사용
-```sql
-CREATE TABLE my_protein (
-    member_id  integer NOT NULL REFERENCES member(id),
-    protein_id integer NOT NULL REFERENCES protein(id),
-    PRIMARY KEY (member_id, protein_id)
+CREATE TABLE post (
+    id        integer GENERATED ALWAYS AS IDENTITY,
+    run_id    integer NOT NULL,
+    author_id integer NOT NULL,
+    CONSTRAINT post_pk PRIMARY KEY (id),
+    CONSTRAINT post_fk_1 FOREIGN KEY (run_id) REFERENCES run(id),
+    CONSTRAINT post_fk_2 FOREIGN KEY (author_id) REFERENCES author(id)
 );
 ```
 
@@ -56,36 +49,35 @@ CREATE TABLE my_protein (
 - INDEX: `{table}_{column}_idx`
 
 ### UNIQUE / 인덱스 규칙
-- 외부에 노출되어 조회 키로 쓰이는 컬럼(`public_uuid` 등)은 **UNIQUE 제약이 필수**다. 무결성과 인덱스를 동시에 확보한다.
-- 반복 조회 경로의 컬럼(FK, 토큰 해시 등)에는 인덱스를 만든다. PostgreSQL은 FK 컬럼에 인덱스를 자동 생성하지 않는다.
+- 플랫폼에서 대상을 식별하는 자연키(`author.platform`·`handle`, `post.platform`·`post_code`)는 **UNIQUE 제약이 필수**다. 중복 좋아요를 막고 인덱스를 동시에 확보한다.
+- 반복 조회 경로의 컬럼(FK, `post.liked_at` 등)에는 인덱스를 만든다. PostgreSQL은 FK 컬럼에 인덱스를 자동 생성하지 않는다.
 
 ### 공통 컬럼 규칙
-- boolean 컬럼은 `is_` 접두어 (`is_public`, `is_activate`)
+- boolean 컬럼은 `is_` 접두어 (`is_verified`, `is_blocked`)
 - 가변 문자열은 길이 제한 없는 `character varying`으로 통일
 - 생성/수정 시각은 `created_at` / `updated_at`, 타입은 `timestamp with time zone DEFAULT CURRENT_TIMESTAMP`
 - datetime 값은 **UTC로 저장**한다. 표현 변환은 애플리케이션 레이어에서 담당한다
-- 생성/수정 주체를 남길 때는 `created_by` / `modified_by` (둘 다 `member.id`를 참조하는 FK, 컬럼명은 `member_id` 규칙 예외로 의미를 명확히 한다)
 - 애플리케이션 모델(back의 `schema.py`)에서 필수인 컬럼은 DB도 `NOT NULL`로 선언한다. 두 레이어의 nullable 판단이 어긋나지 않게 유지한다
-- 토큰 등 민감값 컬럼은 원문 대신 SHA-256 해시를 저장한다 (DB 유출 시 원문 보호)
 - 구조가 유동적인 사본·집계는 `jsonb`로 저장한다 (`run.targeting_snapshot`, `run.skip_count`). 조회 조건으로 쓰는 값은 일반 컬럼으로 둔다
 - 조건부 유일성은 부분 UNIQUE 인덱스로 표현하고 이름은 UNIQUE 규칙을 따른다 (`run_platform_uk`)
 
 ### 문서화
 - **테이블 단위**: `COMMENT ON TABLE`로 테이블의 목적을 남긴다 (유지)
   ```sql
-  COMMENT ON TABLE member IS '플랫폼의 회원 데이터를 저장하는 테이블.';
+  COMMENT ON TABLE author IS '좋아요 대상으로 판정된 게시글의 작성자. 쿨다운과 수동 제외의 기준이다.';
   ```
 - **컬럼 단위**: `COMMENT ON COLUMN`은 사용하지 않는다. 대신 CREATE TABLE 내부에 인라인 SQL 주석(`--`)으로 남긴다
   ```sql
-  CREATE TABLE member (
-      id    integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-      email character varying NOT NULL,  -- 로그인시 사용되는 이메일 계정
-      pwd   character varying NOT NULL,  -- 로그인 비밀번호
-      name  character varying            -- 사용자 이름
+  CREATE TABLE author (
+      id         integer GENERATED ALWAYS AS IDENTITY,
+      platform   character varying NOT NULL,              -- threads | instagram | x
+      handle     character varying NOT NULL,              -- 계정 아이디(@ 제외)
+      is_blocked boolean NOT NULL DEFAULT false,          -- 수동 제외 계정(브랜드·지인 등)
+      CONSTRAINT author_pk PRIMARY KEY (id)
   );
   ```
   - 이유: 컬럼당 8줄짜리 `COMMENT ON COLUMN` 블록이 schema.sql을 비대하게 만들고 git diff에서 노이즈를 키운다. 인라인 주석은 짧고 git diff에서도 바로 보인다.
-- **주석-코드 동기화**: enum성 컬럼의 값 목록 주석(`-- terms_platform | ...`)은 실제 코드(front/back)가 쓰는 값과 일치시키고, 값이 바뀌면 같은 커밋에서 갱신한다
+- **주석-코드 동기화**: enum성 컬럼의 값 목록 주석(`-- threads | instagram | x`)은 실제 코드(front/back)가 쓰는 값과 일치시키고, 값이 바뀌면 같은 커밋에서 갱신한다
   - 이유: 인라인 주석이 곧 데이터 사전 — 어긋나면 잘못된 검증 로직의 근거가 된다
 
 ---
